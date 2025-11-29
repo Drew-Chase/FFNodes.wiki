@@ -50,8 +50,8 @@ docker pull ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 docker run -d \
   --name ffnodes-server \
   -p 7456:7456 \
-  -v $(pwd)/config:/config \
-  -v $(pwd)/media:/data \
+  -v $(pwd)/config:/app/config \
+  -v $(pwd)/media:/app/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 
 # Or run with custom port (8080)
@@ -59,14 +59,14 @@ docker run -d \
   --name ffnodes-server \
   -p 8080:8080 \
   -e FFNODE_PORT=8080 \
-  -v $(pwd)/config:/config \
-  -v $(pwd)/media:/data \
+  -v $(pwd)/config:/app/config \
+  -v $(pwd)/media:/app/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 ```
 
 > **Note**: The default port in the Docker image is **7456**. To use a different port (e.g., 8080), set the `FFNODE_PORT` environment variable and update the port mapping accordingly.
 
-> **Volume Structure**: The container automatically watches `/data` for media files. Configuration (config.json, app.db) and logs are stored in `/config`. Simply mount your media directory to `/data` and a persistent config directory to `/config`.
+> **Volume Structure**: The container automatically watches `/app/data` for media files. Configuration (config.json, app.db) and logs are stored in `/app/config`. Simply mount your media directory to `/app/data` and a persistent config directory to `/app/config`.
 
 ### Verify It's Running
 
@@ -113,7 +113,7 @@ The Docker image includes these default environment variables (from Dockerfile):
 ENV RUST_LOG=info
 ENV FFNODE_PORT=7456
 ENV FFNODE_OUTPUT_CONTAINER=mkv
-ENV FFNODE_WATCH_DIRECTORIES="['/data']"
+ENV FFNODE_WATCH_DIRECTORIES='["/app/data"]'
 ENV FFNODE_FFMPEG_TEMPLATE="-i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf \"scale='min(1920,iw)':-2\" -c:a aac -b:a 320k {OUTPUT}"
 ENV FFNODE_CLIENT_TIMEOUT_SECONDS=300
 ENV FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS=30
@@ -136,8 +136,8 @@ services:
     ports:
       - "7456:7456"  # Default port
     volumes:
-      - ./config:/config  # Configuration and database
-      - ./media:/data     # Media files to encode
+      - ./config:/app/config  # Configuration and database
+      - ./media:/app/data     # Media files to encode
     environment:
       - RUST_LOG=info
       # Override default port if desired
@@ -172,9 +172,9 @@ services:
     ports:
       - "7456:7456"  # Default port, or use 8080:8080 with FFNODE_PORT override
     volumes:
-      - ffnodes-config:/config         # Named volume for config and database
-      - /mnt/media:/videos:ro          # Mount video library read-only
-      - /mnt/archive:/archive:ro       # Additional media sources
+      - ffnodes-config:/app/config     # Named volume for config and database
+      - /mnt/media:/app/videos:ro      # Mount video library read-only
+      - /mnt/archive:/app/archive:ro   # Additional media sources
     environment:
       # Logging
       - RUST_LOG=info
@@ -183,8 +183,8 @@ services:
       - FFNODE_PORT=7456                # Override to 8080 if desired
       - FFNODE_OUTPUT_CONTAINER=mkv
 
-      # Watch directories (JSON array format) - override default ['/data'] if needed
-      - FFNODE_WATCH_DIRECTORIES=["/videos", "/archive"]
+      # Watch directories (JSON array format) - override default ['/app/data'] if needed
+      - FFNODE_WATCH_DIRECTORIES=["/app/videos", "/app/archive"]
 
       # Client timeout (seconds) - default is 300
       - FFNODE_CLIENT_TIMEOUT_SECONDS=300
@@ -243,7 +243,7 @@ All configuration can be provided via environment variables (overrides `config.j
 | `RUST_LOG` | String | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error` |
 | `FFNODE_PORT` | Integer | `7456` | HTTP server port |
 | `FFNODE_OUTPUT_CONTAINER` | String | `mkv` | Output container format: `mp4`, `mkv`, `webm`, etc. |
-| `FFNODE_WATCH_DIRECTORIES` | JSON Array | `['/data']` | Directories to monitor for media files |
+| `FFNODE_WATCH_DIRECTORIES` | JSON Array | `["/app/data"]` | Directories to monitor for media files |
 | `FFNODE_FFMPEG_TEMPLATE` | String | (see below) | FFmpeg command template with placeholders |
 | `FFNODE_CLIENT_TIMEOUT_SECONDS` | Integer | `300` | Time before reassigning jobs from unresponsive clients |
 | `FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS` | Integer | `30` | File watcher batch processing interval |
@@ -265,7 +265,7 @@ All configuration can be provided via environment variables (overrides `config.j
 **Watch Multiple Directories**:
 ```yaml
 environment:
-  - FFNODE_WATCH_DIRECTORIES=["/videos", "/tv-shows", "/movies", "/archive"]
+  - FFNODE_WATCH_DIRECTORIES=["/app/videos", "/app/tv-shows", "/app/movies", "/app/archive"]
 ```
 
 **Custom Encoding Template** (high quality, slower):
@@ -286,9 +286,9 @@ environment:
 
 | Container Path | Purpose | Recommended Host Mount |
 |----------------|---------|------------------------|
-| `/config` | Configuration (`config.json`), database (`app.db`), and logs | `./config` or named volume |
-| `/data` | Default directory for media files to encode (automatically watched) | `./media` or named volume |
-| Additional directories | Extra media sources (requires `FFNODE_WATCH_DIRECTORIES` override) | `/mnt/media`, `/videos`, etc. |
+| `/app/config` | Configuration (`config.json`), database (`app.db`), and logs | `./config` or named volume |
+| `/app/data` | Default directory for media files to encode (automatically watched) | `./media` or named volume |
+| Additional directories | Extra media sources (requires `FFNODE_WATCH_DIRECTORIES` override) | `/mnt/media:/app/videos`, etc. |
 
 ### Volume Permissions
 
@@ -310,15 +310,15 @@ ls -la ./config ./media
 **Bind Mounts** (simpler, files visible on host):
 ```yaml
 volumes:
-  - ./config:/config
-  - ./media:/data
+  - ./config:/app/config
+  - ./media:/app/data
 ```
 
 **Named Volumes** (Docker-managed, better performance):
 ```yaml
 volumes:
-  - ffnodes-config:/config
-  - ffnodes-media:/data
+  - ffnodes-config:/app/config
+  - ffnodes-media:/app/data
 
 volumes:
   ffnodes-config:
@@ -346,7 +346,9 @@ echo "192.168.1.100:/export/media /mnt/nfs-media nfs defaults 0 0" | sudo tee -a
 Then in `docker-compose.yml`:
 ```yaml
 volumes:
-  - /mnt/nfs-media:/videos:ro
+  - /mnt/nfs-media:/app/videos:ro
+environment:
+  - FFNODE_WATCH_DIRECTORIES=["/app/videos"]
 ```
 
 #### SMB/CIFS Mount (Windows Share)
@@ -386,7 +388,9 @@ echo "//192.168.1.200/media /mnt/smb-media cifs credentials=/root/.smbcredential
 Then in `docker-compose.yml`:
 ```yaml
 volumes:
-  - /mnt/smb-media:/videos:ro
+  - /mnt/smb-media:/app/videos:ro
+environment:
+  - FFNODE_WATCH_DIRECTORIES=["/app/videos"]
 ```
 
 ## Extracting Server GUID
@@ -405,7 +409,7 @@ Server GUID: 550e8400-e29b-41d4-a716-446655440000
 
 Alternatively, read from `config.json`:
 ```bash
-docker exec ffnodes-server cat /config/config.json | grep server_guid
+docker exec ffnodes-server cat /app/config/config.json | grep server_guid
 ```
 
 ## Real-World Deployment Examples
@@ -425,14 +429,14 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./config:/config
-      - /media/movies:/movies:ro
-      - /media/tv:/tv:ro
-      - /media/output:/output
+      - ./config:/app/config
+      - /media/movies:/app/movies:ro
+      - /media/tv:/app/tv:ro
+      - /media/output:/app/output
     environment:
       - RUST_LOG=info
       - FFNODE_PORT=8080
-      - FFNODE_WATCH_DIRECTORIES=["/movies", "/tv"]
+      - FFNODE_WATCH_DIRECTORIES=["/app/movies", "/app/tv"]
       - FFNODE_OUTPUT_CONTAINER=mp4
 ```
 
@@ -451,13 +455,13 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ffnodes-config:/config
-      - /mnt/nfs-media:/nfs-media:ro        # NFS mount from NAS
-      - /mnt/nfs-output:/nfs-output         # Output to NAS
+      - ffnodes-config:/app/config
+      - /mnt/nfs-media:/app/nfs-media:ro    # NFS mount from NAS
+      - /mnt/nfs-output:/app/nfs-output     # Output to NAS
     environment:
       - RUST_LOG=info
       - FFNODE_PORT=8080
-      - FFNODE_WATCH_DIRECTORIES=["/nfs-media"]
+      - FFNODE_WATCH_DIRECTORIES=["/app/nfs-media"]
       - FFNODE_OUTPUT_CONTAINER=mkv
       - FFNODE_CLIENT_TIMEOUT_SECONDS=600   # Longer timeout for network storage
 
@@ -480,12 +484,12 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./config:/config
-      - /mnt/usb-drive:/videos:ro
+      - ./config:/app/config
+      - /mnt/usb-drive:/app/videos:ro
     environment:
       - RUST_LOG=info
       - FFNODE_PORT=8080
-      - FFNODE_WATCH_DIRECTORIES=["/videos"]
+      - FFNODE_WATCH_DIRECTORIES=["/app/videos"]
 
     # Resource limits for Raspberry Pi
     deploy:
@@ -518,12 +522,12 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ffnodes-config:/config
-      - nfs-storage:/videos:ro
+      - ffnodes-config:/app/config
+      - nfs-storage:/app/videos:ro
     environment:
       - RUST_LOG=info
       - FFNODE_PORT=8080
-      - FFNODE_WATCH_DIRECTORIES=["/videos"]
+      - FFNODE_WATCH_DIRECTORIES=["/app/videos"]
     networks:
       - ffnodes-swarm
 
@@ -692,8 +696,8 @@ docker rm ffnodes-server
 docker run -d \
   --name ffnodes-server \
   -p 7456:7456 \
-  -v $(pwd)/config:/config \
-  -v $(pwd)/media:/data \
+  -v $(pwd)/config:/app/config \
+  -v $(pwd)/media:/app/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 ```
 
@@ -739,10 +743,11 @@ docker logs ffnodes-server
 - Port already in use: Change host port mapping `-p 8081:7456`
 - Volume permission errors: Fix ownership `sudo chown -R 1000:1000 ./config ./media`
 - Missing volume directories: Create them `mkdir -p ./config ./media`
+- Invalid JSON in `FFNODE_WATCH_DIRECTORIES`: Use single quotes outside, double quotes inside: `'["/app/data"]'`
 
 ### Permission Denied Errors
 
-**Symptom**: "Permission denied" accessing `/config` or `/data`
+**Symptom**: "Permission denied" accessing `/app/config` or `/app/data`
 
 **Solution**:
 ```bash
@@ -750,7 +755,7 @@ docker logs ffnodes-server
 sudo chown -R 1000:1000 ./config ./media
 
 # Verify
-docker exec ffnodes-server ls -la /config
+docker exec ffnodes-server ls -la /app/config
 ```
 
 ### Port Conflicts
@@ -790,9 +795,10 @@ If FFmpeg is missing (shouldn't happen with official image), rebuild container.
 
 **Solution**:
 1. Verify mount on host: `ls -la /mnt/nfs-media`
-2. Check container can access: `docker exec ffnodes-server ls /videos`
+2. Check container can access: `docker exec ffnodes-server ls /app/videos`
 3. Verify permissions: NFS export must allow UID 1000
 4. Check network connectivity: `ping 192.168.1.100` (NAS IP)
+5. Ensure `FFNODE_WATCH_DIRECTORIES` matches mounted paths
 
 ### Health Check Failing
 
