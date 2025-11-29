@@ -46,14 +46,25 @@ Docker automatically pulls the correct architecture for your platform. No specia
 # Pull latest image
 docker pull ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 
-# Run with default configuration
+# Run with default configuration (port 7456)
+docker run -d \
+  --name ffnodes-server \
+  -p 7456:7456 \
+  -v $(pwd)/data:/app/data \
+  -v $(pwd)/logs:/app/logs \
+  ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
+
+# Or run with custom port (8080)
 docker run -d \
   --name ffnodes-server \
   -p 8080:8080 \
+  -e FFNODE_PORT=8080 \
   -v $(pwd)/data:/app/data \
   -v $(pwd)/logs:/app/logs \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 ```
+
+> **Note**: The default port in the Docker image is **7456**. To use a different port (e.g., 8080), set the `FFNODE_PORT` environment variable and update the port mapping accordingly.
 
 ### Verify It's Running
 
@@ -71,6 +82,10 @@ docker logs ffnodes-server | grep "Server GUID"
 ### Test API Endpoint
 
 ```bash
+# If using default port 7456
+curl http://localhost:7456/api/status
+
+# If using custom port 8080
 curl http://localhost:8080/api/status
 ```
 
@@ -88,6 +103,22 @@ You should see:
 
 For production deployments, use Docker Compose for easier management and configuration.
 
+### Default Environment Variables
+
+The Docker image includes these default environment variables (from Dockerfile):
+
+```dockerfile
+ENV RUST_LOG=info
+ENV FFNODE_PORT=7456
+ENV FFNODE_OUTPUT_CONTAINER=mp4
+ENV FFNODE_WATCH_DIRECTORIES="[]"
+ENV FFNODE_FFMPEG_TEMPLATE="-i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf \"scale='min(1920,iw)':-2\" -c:a aac -b:a 320k {OUTPUT}"
+ENV FFNODE_CLIENT_TIMEOUT_SECONDS=300
+ENV FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS=30
+```
+
+You can override any of these by passing environment variables with `-e` flag or in docker-compose.yml.
+
 ### Basic Configuration
 
 Create `docker-compose.yml`:
@@ -101,15 +132,16 @@ services:
     container_name: ffnodes-server
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "7456:7456"  # Default port
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
     environment:
       - RUST_LOG=info
-      - FFNODE_PORT=8080
+      # Override default port if desired
+      # - FFNODE_PORT=8080
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/api/status"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:7456/api/status"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -136,7 +168,7 @@ services:
     networks:
       - ffnodes-net
     ports:
-      - "8080:8080"
+      - "7456:7456"  # Default port, or use 8080:8080 with FFNODE_PORT override
     volumes:
       - ffnodes-data:/app/data         # Named volume for data
       - ffnodes-logs:/app/logs         # Named volume for logs
@@ -146,20 +178,21 @@ services:
       # Logging
       - RUST_LOG=info
 
-      # Server configuration
-      - FFNODE_PORT=8080
+      # Server configuration (defaults shown)
+      - FFNODE_PORT=7456                # Override to 8080 if desired
       - FFNODE_OUTPUT_CONTAINER=mp4
 
-      # Watch directories (JSON array format)
+      # Watch directories (JSON array format) - override default empty array
       - FFNODE_WATCH_DIRECTORIES=["/videos", "/archive"]
 
-      # Client timeout (seconds)
+      # Client timeout (seconds) - default is 300
       - FFNODE_CLIENT_TIMEOUT_SECONDS=300
 
-      # File watcher batch interval (seconds)
+      # File watcher batch interval (seconds) - default is 30
       - FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS=30
 
-      # Custom FFmpeg template (optional)
+      # Custom FFmpeg template (optional, override default template)
+      # Default: -i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf "scale='min(1920,iw)':-2" -c:a aac -b:a 320k {OUTPUT}
       # - FFNODE_FFMPEG_TEMPLATE=-i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -preset medium -crf 23 -c:a aac {OUTPUT}
 
       # Custom server GUID (optional, auto-generated if not set)
@@ -175,9 +208,9 @@ services:
           cpus: '1.0'
           memory: 1G
 
-    # Health check
+    # Health check (adjust port if FFNODE_PORT is changed)
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/api/status"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:7456/api/status"]
       interval: 30s
       timeout: 10s
       retries: 3
