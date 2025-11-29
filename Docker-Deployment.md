@@ -50,8 +50,8 @@ docker pull ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 docker run -d \
   --name ffnodes-server \
   -p 7456:7456 \
-  -v $(pwd)/data:/app/data \
-  -v $(pwd)/logs:/app/logs \
+  -v $(pwd)/config:/config \
+  -v $(pwd)/media:/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 
 # Or run with custom port (8080)
@@ -59,12 +59,14 @@ docker run -d \
   --name ffnodes-server \
   -p 8080:8080 \
   -e FFNODE_PORT=8080 \
-  -v $(pwd)/data:/app/data \
-  -v $(pwd)/logs:/app/logs \
+  -v $(pwd)/config:/config \
+  -v $(pwd)/media:/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 ```
 
 > **Note**: The default port in the Docker image is **7456**. To use a different port (e.g., 8080), set the `FFNODE_PORT` environment variable and update the port mapping accordingly.
+
+> **Volume Structure**: The container automatically watches `/data` for media files. Configuration (config.json, app.db) and logs are stored in `/config`. Simply mount your media directory to `/data` and a persistent config directory to `/config`.
 
 ### Verify It's Running
 
@@ -110,8 +112,8 @@ The Docker image includes these default environment variables (from Dockerfile):
 ```dockerfile
 ENV RUST_LOG=info
 ENV FFNODE_PORT=7456
-ENV FFNODE_OUTPUT_CONTAINER=mp4
-ENV FFNODE_WATCH_DIRECTORIES="[]"
+ENV FFNODE_OUTPUT_CONTAINER=mkv
+ENV FFNODE_WATCH_DIRECTORIES="['/data']"
 ENV FFNODE_FFMPEG_TEMPLATE="-i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf \"scale='min(1920,iw)':-2\" -c:a aac -b:a 320k {OUTPUT}"
 ENV FFNODE_CLIENT_TIMEOUT_SECONDS=300
 ENV FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS=30
@@ -134,8 +136,8 @@ services:
     ports:
       - "7456:7456"  # Default port
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
+      - ./config:/config  # Configuration and database
+      - ./media:/data     # Media files to encode
     environment:
       - RUST_LOG=info
       # Override default port if desired
@@ -170,8 +172,7 @@ services:
     ports:
       - "7456:7456"  # Default port, or use 8080:8080 with FFNODE_PORT override
     volumes:
-      - ffnodes-data:/app/data         # Named volume for data
-      - ffnodes-logs:/app/logs         # Named volume for logs
+      - ffnodes-config:/config         # Named volume for config and database
       - /mnt/media:/videos:ro          # Mount video library read-only
       - /mnt/archive:/archive:ro       # Additional media sources
     environment:
@@ -180,9 +181,9 @@ services:
 
       # Server configuration (defaults shown)
       - FFNODE_PORT=7456                # Override to 8080 if desired
-      - FFNODE_OUTPUT_CONTAINER=mp4
+      - FFNODE_OUTPUT_CONTAINER=mkv
 
-      # Watch directories (JSON array format) - override default empty array
+      # Watch directories (JSON array format) - override default ['/data'] if needed
       - FFNODE_WATCH_DIRECTORIES=["/videos", "/archive"]
 
       # Client timeout (seconds) - default is 300
@@ -225,8 +226,7 @@ services:
 
 # Named volumes for persistent data
 volumes:
-  ffnodes-data:
-  ffnodes-logs:
+  ffnodes-config:
 
 # Custom network
 networks:
@@ -242,8 +242,8 @@ All configuration can be provided via environment variables (overrides `config.j
 |----------|------|---------|-------------|
 | `RUST_LOG` | String | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error` |
 | `FFNODE_PORT` | Integer | `7456` | HTTP server port |
-| `FFNODE_OUTPUT_CONTAINER` | String | `mp4` | Output container format: `mp4`, `mkv`, `webm`, etc. |
-| `FFNODE_WATCH_DIRECTORIES` | JSON Array | `[]` | Directories to monitor for media files |
+| `FFNODE_OUTPUT_CONTAINER` | String | `mkv` | Output container format: `mp4`, `mkv`, `webm`, etc. |
+| `FFNODE_WATCH_DIRECTORIES` | JSON Array | `['/data']` | Directories to monitor for media files |
 | `FFNODE_FFMPEG_TEMPLATE` | String | (see below) | FFmpeg command template with placeholders |
 | `FFNODE_CLIENT_TIMEOUT_SECONDS` | Integer | `300` | Time before reassigning jobs from unresponsive clients |
 | `FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS` | Integer | `30` | File watcher batch processing interval |
@@ -286,9 +286,9 @@ environment:
 
 | Container Path | Purpose | Recommended Host Mount |
 |----------------|---------|------------------------|
-| `/app/data` | Configuration (`config.json`) and database (`app.db`) | `./data` or named volume |
-| `/app/logs` | Application logs (rotated daily, 500MB limit) | `./logs` or named volume |
-| Video directories | Media files to encode (read-only recommended) | `/mnt/media`, `/videos`, etc. |
+| `/config` | Configuration (`config.json`), database (`app.db`), and logs | `./config` or named volume |
+| `/data` | Default directory for media files to encode (automatically watched) | `./media` or named volume |
+| Additional directories | Extra media sources (requires `FFNODE_WATCH_DIRECTORIES` override) | `/mnt/media`, `/videos`, etc. |
 
 ### Volume Permissions
 
@@ -296,13 +296,13 @@ The container runs as user `ffnodes` (UID 1000). Ensure volumes have appropriate
 
 ```bash
 # Create directories
-mkdir -p ./data ./logs
+mkdir -p ./config ./media
 
 # Set ownership (if needed)
-sudo chown -R 1000:1000 ./data ./logs
+sudo chown -R 1000:1000 ./config ./media
 
 # Verify permissions
-ls -la ./data ./logs
+ls -la ./config ./media
 ```
 
 ### Named Volumes vs Bind Mounts
@@ -310,19 +310,19 @@ ls -la ./data ./logs
 **Bind Mounts** (simpler, files visible on host):
 ```yaml
 volumes:
-  - ./data:/app/data
-  - ./logs:/app/logs
+  - ./config:/config
+  - ./media:/data
 ```
 
 **Named Volumes** (Docker-managed, better performance):
 ```yaml
 volumes:
-  - ffnodes-data:/app/data
-  - ffnodes-logs:/app/logs
+  - ffnodes-config:/config
+  - ffnodes-media:/data
 
 volumes:
-  ffnodes-data:
-  ffnodes-logs:
+  ffnodes-config:
+  ffnodes-media:
 ```
 
 ### Network Storage (NFS/SMB/CIFS)
@@ -405,7 +405,7 @@ Server GUID: 550e8400-e29b-41d4-a716-446655440000
 
 Alternatively, read from `config.json`:
 ```bash
-docker exec ffnodes-server cat /app/data/config.json | grep server_guid
+docker exec ffnodes-server cat /config/config.json | grep server_guid
 ```
 
 ## Real-World Deployment Examples
@@ -425,8 +425,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
+      - ./config:/config
       - /media/movies:/movies:ro
       - /media/tv:/tv:ro
       - /media/output:/output
@@ -452,8 +451,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ffnodes-data:/app/data
-      - ffnodes-logs:/app/logs
+      - ffnodes-config:/config
       - /mnt/nfs-media:/nfs-media:ro        # NFS mount from NAS
       - /mnt/nfs-output:/nfs-output         # Output to NAS
     environment:
@@ -464,8 +462,7 @@ services:
       - FFNODE_CLIENT_TIMEOUT_SECONDS=600   # Longer timeout for network storage
 
 volumes:
-  ffnodes-data:
-  ffnodes-logs:
+  ffnodes-config:
 ```
 
 ### Example 3: Raspberry Pi ARM64 Deployment
@@ -483,8 +480,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
+      - ./config:/config
       - /mnt/usb-drive:/videos:ro
     environment:
       - RUST_LOG=info
@@ -522,8 +518,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ffnodes-data:/app/data
-      - ffnodes-logs:/app/logs
+      - ffnodes-config:/config
       - nfs-storage:/videos:ro
     environment:
       - RUST_LOG=info
@@ -533,9 +528,7 @@ services:
       - ffnodes-swarm
 
 volumes:
-  ffnodes-data:
-    driver: local
-  ffnodes-logs:
+  ffnodes-config:
     driver: local
   nfs-storage:
     driver: local
@@ -698,9 +691,9 @@ docker rm ffnodes-server
 # Create new container (same volumes = data persists)
 docker run -d \
   --name ffnodes-server \
-  -p 8080:8080 \
-  -v $(pwd)/data:/app/data \
-  -v $(pwd)/logs:/app/logs \
+  -p 7456:7456 \
+  -v $(pwd)/config:/config \
+  -v $(pwd)/media:/data \
   ghcr.io/drew-chase/ffnodes/ffnodes-server:latest
 ```
 
@@ -743,30 +736,30 @@ docker logs ffnodes-server
 ```
 
 **Common issues**:
-- Port already in use: Change host port mapping `-p 8081:8080`
-- Volume permission errors: Fix ownership `sudo chown -R 1000:1000 ./data ./logs`
-- Missing volume directories: Create them `mkdir -p ./data ./logs`
+- Port already in use: Change host port mapping `-p 8081:7456`
+- Volume permission errors: Fix ownership `sudo chown -R 1000:1000 ./config ./media`
+- Missing volume directories: Create them `mkdir -p ./config ./media`
 
 ### Permission Denied Errors
 
-**Symptom**: "Permission denied" accessing `/app/data` or `/app/logs`
+**Symptom**: "Permission denied" accessing `/config` or `/data`
 
 **Solution**:
 ```bash
 # Fix ownership
-sudo chown -R 1000:1000 ./data ./logs
+sudo chown -R 1000:1000 ./config ./media
 
 # Verify
-docker exec ffnodes-server ls -la /app/data
+docker exec ffnodes-server ls -la /config
 ```
 
 ### Port Conflicts
 
 **Symptom**: "Address already in use" or "port is already allocated"
 
-**Solution**: Change host port (container port stays 8080):
+**Solution**: Change host port (container port stays 7456 by default):
 ```bash
-docker run -d --name ffnodes-server -p 8081:8080 ...
+docker run -d --name ffnodes-server -p 8080:7456 ...
 ```
 
 ### FFmpeg Not Working
