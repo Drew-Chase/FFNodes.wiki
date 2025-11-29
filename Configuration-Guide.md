@@ -6,13 +6,13 @@ This comprehensive guide covers all FFNodes server configuration options, FFmpeg
 
 The server looks for `config.json` in different locations depending on how it's run:
 
-| Installation Method | Configuration Path |
-|---------------------|-------------------|
-| **Debug build** (cargo run) | `target/dev-env/server/config.json` |
-| **Production binary** | `./config.json` (same directory as executable) |
-| **Docker container** | `/app/data/config.json` (volume mounted from host) |
-| **Linux systemd service** | `/var/lib/ffnodes/config.json` (WorkingDirectory setting) |
-| **Windows service** | Custom path specified in service configuration |
+| Installation Method         | Configuration Path                                        |
+|-----------------------------|-----------------------------------------------------------|
+| **Debug build** (cargo run) | `target/dev-env/server/config.json`                       |
+| **Production binary**       | `./config.json` (same directory as executable)            |
+| **Docker container**        | `/app/data/config.json` (volume mounted from host)        |
+| **Linux systemd service**   | `/var/lib/ffnodes/config.json` (WorkingDirectory setting) |
+| **Windows service**         | Custom path specified in service configuration            |
 
 **Auto-Generation**: If `config.json` doesn't exist, the server generates a default configuration with a new server GUID on first launch.
 
@@ -33,7 +33,7 @@ The server looks for `config.json` in different locations depending on how it's 
   "server_guid": "550e8400-e29b-41d4-a716-446655440000",
   "jwt_secret": "a7f8c23d-9b1e-4f6a-8d3c-5e7b9a1f4c2d",
   "ffmpeg_template": "-i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf \"scale='min(1920,iw)':-2\" -c:a aac -b:a 320k {OUTPUT}",
-  "output_container": "mp4",
+  "output_container": "mkv",
   "client_timeout_seconds": 300,
   "notify_batch_interval_seconds": 30
 }
@@ -44,7 +44,9 @@ The server looks for `config.json` in different locations depending on how it's 
 ```json
 {
   "port": 8080,
-  "watch_directories": ["/videos"]
+  "watch_directories": [
+    "/videos"
+  ]
 }
 ```
 
@@ -61,11 +63,15 @@ Most fields have sensible defaults and are auto-detected. Only `watch_directorie
 The HTTP server port for the REST API and WebSocket endpoint.
 
 **Example**:
+
 ```json
-{"port": 8080}
+{
+  "port": 8080
+}
 ```
 
 **Common Ports**:
+
 - `7456` - Default
 - `8080` - Common alternative (HTTP proxy)
 - `3000` - Development server convention
@@ -81,18 +87,25 @@ The HTTP server port for the REST API and WebSocket endpoint.
 Path to the FFmpeg binary executable.
 
 **Auto-Detection**:
+
 1. Checks PATH environment variable
 2. Checks common locations: `/usr/bin/ffmpeg`, `/usr/local/bin/ffmpeg`, `C:\Program Files\ffmpeg\bin\ffmpeg.exe`
 3. On development, auto-downloads from ffbinaries.com to `meta/ffmpeg/` if not found
 
 **Example**:
+
 ```json
-{"ffmpeg": "/usr/local/bin/ffmpeg"}
+{
+  "ffmpeg": "/usr/local/bin/ffmpeg"
+}
 ```
 
 **Windows**:
+
 ```json
-{"ffmpeg": "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"}
+{
+  "ffmpeg": "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"
+}
 ```
 
 ### ffprobe
@@ -106,8 +119,11 @@ Path to the FFprobe binary executable (used for metadata extraction).
 **Auto-Detection**: Same logic as `ffmpeg` field.
 
 **Example**:
+
 ```json
-{"ffprobe": "/usr/local/bin/ffprobe"}
+{
+  "ffprobe": "/usr/local/bin/ffprobe"
+}
 ```
 
 ### watch_directories
@@ -119,6 +135,7 @@ Path to the FFprobe binary executable (used for metadata extraction).
 Directories to monitor for media files. The server recursively scans these directories and creates encoding jobs for supported files.
 
 **Example**:
+
 ```json
 {
   "watch_directories": [
@@ -130,11 +147,13 @@ Directories to monitor for media files. The server recursively scans these direc
 ```
 
 **Environment Variable Format** (JSON array as string):
+
 ```bash
 export FFNODE_WATCH_DIRECTORIES='["/videos","/archive"]'
 ```
 
 **Important Notes**:
+
 - Paths are canonicalized on load (resolved to absolute paths)
 - Supports network mounts (NFS, SMB/CIFS, etc.)
 - Read-only access is sufficient - server only reads files
@@ -142,6 +161,7 @@ export FFNODE_WATCH_DIRECTORIES='["/videos","/archive"]'
 - File watcher uses batch processing (30-second default) to reduce overhead
 
 **Supported Platforms**:
+
 - **Linux**: Standard paths (`/mnt/`, `/media/`, etc.)
 - **Windows**: Drive letters (`C:\Videos`, `D:\Media`, `\\\\SERVER\\Share`)
 - **macOS**: Standard paths (`/Volumes/`, `/Users/`, etc.)
@@ -157,11 +177,15 @@ Unique server identifier for client authentication. Clients must provide this GU
 **Format**: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
 
 **Example**:
+
 ```json
-{"server_guid": "550e8400-e29b-41d4-a716-446655440000"}
+{
+  "server_guid": "550e8400-e29b-41d4-a716-446655440000"
+}
 ```
 
 **Important Notes**:
+
 - **Do NOT share publicly** - Acts as authentication secret
 - Auto-generated on first run if not specified
 - Extract from logs: Look for `Server GUID: <uuid>` in startup output
@@ -177,11 +201,15 @@ Unique server identifier for client authentication. Clients must provide this GU
 JWT token signing secret for client authentication tokens.
 
 **Example**:
+
 ```json
-{"jwt_secret": "a7f8c23d-9b1e-4f6a-8d3c-5e7b9a1f4c2d"}
+{
+  "jwt_secret": "a7f8c23d-9b1e-4f6a-8d3c-5e7b9a1f4c2d"
+}
 ```
 
 **Important Notes**:
+
 - Auto-generated on first run
 - Added automatically for backwards compatibility (older configs may not have this field)
 - Used internally for JWT token generation (client ID tokens)
@@ -196,20 +224,23 @@ JWT token signing secret for client authentication tokens.
 FFmpeg command template with placeholders for dynamic values.
 
 **Default Template**:
+
 ```
 -i {INPUT} -map 0 -c:v h264{HWACCEL_CODE} -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf "scale='min(1920,iw)':-2" -c:a aac -b:a 320k {OUTPUT}
 ```
 
 **Placeholders**:
+
 - `{INPUT}` - Replaced with input file path
 - `{OUTPUT}` - Replaced with output file path
 - `{HWACCEL_CODE}` - Replaced with hardware acceleration suffix:
-  - `_nvenc` - NVIDIA NVENC
-  - `_amf` - AMD AMF
-  - `_qsv` - Intel Quick Sync
-  - `` (empty) - Software encoding
+    - `_nvenc` - NVIDIA NVENC
+    - `_amf` - AMD AMF
+    - `_qsv` - Intel Quick Sync
+    - `` (empty) - Software encoding
 
 **Example**: Client with NVIDIA GPU encoding `video.mp4`:
+
 ```bash
 ffmpeg -i /videos/video.mp4 -map 0 -c:v h264_nvenc -b:v 5M -maxrate 8M -bufsize 8M -profile:v high -vf "scale='min(1920,iw)':-2" -c:a aac -b:a 320k /output/video.mp4
 ```
@@ -225,11 +256,15 @@ See "FFmpeg Template System" section below for more examples.
 Output container format (file extension without dot).
 
 **Example**:
+
 ```json
-{"output_container": "mkv"}
+{
+  "output_container": "mkv"
+}
 ```
 
 **Supported Formats**:
+
 - `mp4` - MPEG-4 Part 14 (most compatible)
 - `mkv` - Matroska (most flexible)
 - `webm` - WebM (web-optimized)
@@ -239,6 +274,7 @@ Output container format (file extension without dot).
 - Any format supported by FFmpeg
 
 **Format Selection Tips**:
+
 - **mp4**: Best for compatibility (all devices/browsers)
 - **mkv**: Best for preserving all streams and metadata
 - **webm**: Best for web streaming (smaller file size)
@@ -252,17 +288,22 @@ Output container format (file extension without dot).
 Time in seconds before considering a client unresponsive and reassigning its jobs.
 
 **Example**:
+
 ```json
-{"client_timeout_seconds": 600}
+{
+  "client_timeout_seconds": 600
+}
 ```
 
 **Behavior**:
+
 - Clients send heartbeat every 60 seconds
 - If `(now - last_heartbeat) > client_timeout_seconds`, client marked as disconnected
 - All `in_progress` jobs assigned to that client are requeued
 - Retry count incremented, priority recalculated (lower due to retry penalty)
 
 **Recommendations**:
+
 - **Local network**: 300 seconds (default) is sufficient
 - **Network storage**: Increase to 600-900 seconds (NFS/SMB latency)
 - **Unstable connections**: Increase to 1200 seconds (20 minutes)
@@ -277,17 +318,22 @@ Time in seconds before considering a client unresponsive and reassigning its job
 File watcher batch processing interval. Events are collected for this duration before processing.
 
 **Example**:
+
 ```json
-{"notify_batch_interval_seconds": 60}
+{
+  "notify_batch_interval_seconds": 60
+}
 ```
 
 **Behavior**:
+
 - File system events (create, modify, delete) are accumulated
 - After interval elapses, all events are processed in batch
 - Reduces database load during bulk file operations
 - Prevents duplicate processing of rapid file changes
 
 **Recommendations**:
+
 - **Bulk imports**: Increase to 60-120 seconds
 - **Real-time monitoring**: Decrease to 10-15 seconds
 - **Default**: 30 seconds balances responsiveness and efficiency
@@ -298,20 +344,20 @@ The template system provides flexible encoding configuration while allowing clie
 
 ### Template Placeholders
 
-| Placeholder | Replaced With | Example |
-|-------------|---------------|---------|
-| `{INPUT}` | Input file path | `/videos/input.mp4` |
-| `{OUTPUT}` | Output file path | `/output/input.mp4` |
+| Placeholder      | Replaced With                | Example                            |
+|------------------|------------------------------|------------------------------------|
+| `{INPUT}`        | Input file path              | `/videos/input.mp4`                |
+| `{OUTPUT}`       | Output file path             | `/output/input.mp4`                |
 | `{HWACCEL_CODE}` | Hardware acceleration suffix | `_nvenc`, `_amf`, `_qsv`, or empty |
 
 ### Hardware Acceleration Codes
 
-| Code | Hardware | Encoders | Performance |
-|------|----------|----------|-------------|
-| `_nvenc` | NVIDIA GPU | `h264_nvenc`, `hevc_nvenc` | 5-10x realtime |
-| `_amf` | AMD GPU | `h264_amf`, `hevc_amf` | 4-8x realtime |
-| `_qsv` | Intel Quick Sync | `h264_qsv`, `hevc_qsv` | 3-6x realtime |
-| `` (empty) | Software | `libx264`, `libx265` | 0.5-2x realtime |
+| Code       | Hardware         | Encoders                   | Performance     |
+|------------|------------------|----------------------------|-----------------|
+| `_nvenc`   | NVIDIA GPU       | `h264_nvenc`, `hevc_nvenc` | 5-10x realtime  |
+| `_amf`     | AMD GPU          | `h264_amf`, `hevc_amf`     | 4-8x realtime   |
+| `_qsv`     | Intel Quick Sync | `h264_qsv`, `hevc_qsv`     | 3-6x realtime   |
+| `` (empty) | Software         | `libx264`, `libx265`       | 0.5-2x realtime |
 
 ### Example Templates
 
@@ -382,20 +428,21 @@ All configuration fields can be overridden via environment variables. Environmen
 
 ### Available Variables
 
-| Environment Variable | Config Field | Type |
-|---------------------|--------------|------|
-| `FFNODE_PORT` | `port` | Integer |
-| `FFNODE_OUTPUT_CONTAINER` | `output_container` | String |
-| `FFNODE_WATCH_DIRECTORIES` | `watch_directories` | JSON Array (string) |
-| `FFNODE_FFMPEG_TEMPLATE` | `ffmpeg_template` | String |
-| `FFNODE_SERVER_GUID` | `server_guid` | String (UUID) |
-| `FFNODE_CLIENT_TIMEOUT_SECONDS` | `client_timeout_seconds` | Integer |
-| `FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS` | `notify_batch_interval_seconds` | Integer |
-| `RUST_LOG` | (logging level) | String (`trace`, `debug`, `info`, `warn`, `error`) |
+| Environment Variable                   | Config Field                    | Type                                               |
+|----------------------------------------|---------------------------------|----------------------------------------------------|
+| `FFNODE_PORT`                          | `port`                          | Integer                                            |
+| `FFNODE_OUTPUT_CONTAINER`              | `output_container`              | String                                             |
+| `FFNODE_WATCH_DIRECTORIES`             | `watch_directories`             | JSON Array (string)                                |
+| `FFNODE_FFMPEG_TEMPLATE`               | `ffmpeg_template`               | String                                             |
+| `FFNODE_SERVER_GUID`                   | `server_guid`                   | String (UUID)                                      |
+| `FFNODE_CLIENT_TIMEOUT_SECONDS`        | `client_timeout_seconds`        | Integer                                            |
+| `FFNODE_NOTIFY_BATCH_INTERVAL_SECONDS` | `notify_batch_interval_seconds` | Integer                                            |
+| `RUST_LOG`                             | (logging level)                 | String (`trace`, `debug`, `info`, `warn`, `error`) |
 
 ### Usage Examples
 
 **Linux/macOS**:
+
 ```bash
 export FFNODE_PORT=8080
 export FFNODE_WATCH_DIRECTORIES='["/videos","/archive"]'
@@ -404,6 +451,7 @@ ffnodes-server
 ```
 
 **Docker Compose**:
+
 ```yaml
 environment:
   - FFNODE_PORT=8080
@@ -413,18 +461,20 @@ environment:
 ```
 
 **Windows PowerShell**:
+
 ```powershell
-$env:FFNODE_PORT="8080"
-$env:FFNODE_WATCH_DIRECTORIES='["/videos"]'
+$env:FFNODE_PORT = "8080"
+$env:FFNODE_WATCH_DIRECTORIES = '["/videos"]'
 ffnodes-server
 ```
 
 **systemd Service**:
+
 ```ini
 [Service]
-Environment="FFNODE_PORT=8080"
-Environment="FFNODE_WATCH_DIRECTORIES=['/mnt/media']"
-ExecStart=/usr/local/bin/ffnodes-server
+Environment = "FFNODE_PORT=8080"
+Environment = "FFNODE_WATCH_DIRECTORIES=['/mnt/media']"
+ExecStart = /usr/local/bin/ffnodes-server
 ```
 
 ## Supported Video Formats
@@ -442,6 +492,7 @@ FFNodes automatically detects and processes these file formats (47+ formats):
 **Adding Custom Formats**:
 
 Currently requires code modification:
+
 1. Edit `ffnodes-server/src/media_files/scanner.rs`
 2. Add extension to `SUPPORTED_FORMATS` array
 3. Recompile server
@@ -476,6 +527,7 @@ On load, the server canonicalizes all paths (converts to absolute paths):
 ### Network Paths
 
 **NFS/SMB Mounts (Linux)**:
+
 ```json
 {
   "watch_directories": [
@@ -486,6 +538,7 @@ On load, the server canonicalizes all paths (converts to absolute paths):
 ```
 
 **Windows Network Shares**:
+
 ```json
 {
   "watch_directories": [
@@ -500,16 +553,19 @@ On load, the server canonicalizes all paths (converts to absolute paths):
 ### Performance Considerations
 
 **Initial Scan**:
+
 - Processes up to 10 files concurrently with FFprobe
 - Large directories (10,000+ files) may take 10-30 minutes for initial scan
 - Subsequent scans use smart re-probing (only checks modified files)
 
 **File Watcher**:
+
 - Uses `notify` crate (inotify on Linux, FSEvents on macOS, ReadDirectoryChangesW on Windows)
 - Batch processing reduces overhead during bulk operations
 - Event debouncing prevents duplicate processing
 
 **Large Libraries**:
+
 - Consider multiple smaller directories instead of one massive root
 - Each directory can be on different physical storage
 - Server maintains single database across all directories
@@ -521,24 +577,28 @@ On load, the server canonicalizes all paths (converts to absolute paths):
 Delete `config.json` and restart the server:
 
 **Linux/macOS**:
+
 ```bash
 rm config.json
 ffnodes-server
 ```
 
 **Docker**:
+
 ```bash
 docker exec ffnodes-server rm /app/data/config.json
 docker restart ffnodes-server
 ```
 
 **Windows**:
+
 ```powershell
 Remove-Item config.json
 ffnodes-server
 ```
 
 Server will generate a new configuration with:
+
 - New `server_guid` (clients must reconfigure!)
 - New `jwt_secret`
 - Default values for all fields
@@ -561,10 +621,13 @@ To reset specific fields while keeping others:
 4. Server will add missing fields with defaults
 
 **Example**: Reset only `server_guid`:
+
 ```json
 {
   "port": 8080,
-  "watch_directories": ["/videos"]
+  "watch_directories": [
+    "/videos"
+  ]
 }
 ```
 
@@ -603,6 +666,7 @@ On next start, server adds `server_guid`, `jwt_secret`, `ffmpeg_template`, etc.
 ---
 
 **Need Help?**
+
 - Report issues: [GitHub Issues](https://github.com/Drew-Chase/FFNodes/issues)
 - Discussions: [GitHub Discussions](https://github.com/Drew-Chase/FFNodes/discussions)
 - API Reference: [API Documentation](API)
